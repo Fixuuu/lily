@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lily</title>
+<style>
+*{box-sizing:border-box}
+body{height:100vh;margin:0;background:radial-gradient(ellipse at 50% 40%,#1b0916, #080509 52%,#030305);color:#ffe2eb;font:12px monospace;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+</style>
+<canvas aria-label="A pink ASCII lily blooming. Drag horizontally to turn the flower."></canvas>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const {sin,cos,PI,pow}=Math, tau=2*PI
+let seed=71
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+function ease(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
+// Cache each character in a palette of shaded inks.
+const inks=['#892448','#c53668','#ec5083','#ff77a5','#ffa7c2','#ffd1dc','#fff1e9','#12644e','#299775','#6be5ab','#b0ffcd','#e58628','#ffbe49','#ffed99']
+const chars='.:+*#%@=/|',atlas=document.createElement('canvas'),pen=atlas.getContext('2d')
+atlas.width=chars.length*32;atlas.height=inks.length*32
+pen.font='bold 30px monospace';pen.textAlign='center';pen.textBaseline='middle'
+inks.forEach((color,j)=>{pen.fillStyle=color;[...chars].forEach((ch,i)=>pen.fillText(ch,i*32+16,j*32+17))})
+let points=[]
+function add(fn,color,size,delay=0,glyph=Math.floor(rand()*chars.length)){
+ points.push({fn,color,size,delay:delay+pow(rand(),2.4)*4.1,a:rand()*tau,r:1+rand()*5,z:rand()*4-2,glyph})
+}
+for(let k=0;k<6;k++){
+ const angle=tau*k/6+PI/2,outer=k%2,length=outer?1.95:1.75
+ for(let j=0;j<3200;j++){
+  const t=rand(),v=2*rand()-1,w=pow(sin(PI*pow(t,1.12)),.79),edge=Math.abs(v)
+  const width=(outer?.46:.57)*w*v,vein=cos(28*v+t*3)
+  let shade=2+2*t+rand()*1.7+vein*.45-edge*.6
+  if(edge>.94||edge<.035)shade=5+rand()*2
+  if(t<.47&&rand()<.13)shade=0
+  add(b=>{
+   const open=ease(b*1.35-(outer?0:.32))
+   const a=angle+.54+.13*t
+   const radius=.07+.39*sin(PI*t)*(1-open)+length*t*open
+   const h=1.98*t*(1-open)+open*(.38*t+(outer?.34:.53)*sin(PI*t)-.24*pow(t,6)+.14*w*v*v+.04*sin(t*19+k)*edge)
+   const side=width*(.48+.52*open)
+   return [cos(a)*radius-sin(a)*side,h,sin(a)*radius+cos(a)*side]
+  },Math.floor(shade),.026+rand()*.019,.25*t)
+ }
+}
+for(let k=0;k<7;k++){
+ const a=k*tau/6,h=k===6?1.18:.81+rand()*.25
+ for(let j=0;j<175;j++){
+  const tip=j>=112,t=tip?1:rand(),s=tip?(rand()-.5)*.24:0,d=(rand()-.5)*(tip?.074:.023)
+  add(b=>{
+   const u=a+.54,r=(k===6?.06:.46)*t*t*b+d
+   return [r*cos(u)-s*sin(u),h*t+d+s*.3,r*sin(u)+s*cos(u)]
+  },tip?(k===6?10:11+j%3):13,.038,.55,tip?5:3)
+ }
+}
+const bloomCount=points.length
+for(let j=0;j<1900;j++){
+ const t=rand(),a=rand()*tau
+ add(()=>[.11*sin(t*5)+.047*cos(a),-2.85*t,.047*sin(a)],7+Math.floor(2+sin(a)*1.45),.034,0,9)
+}
+for(let k=0;k<3;k++)for(let j=0;j<950;j++){
+ const t=rand(),v=rand()-.5,dir=k%2?1:-1
+ add(()=>[dir*t*(1.14-k*.12)+.11*sin((1.78+k*.39)*5/2.85),-1.78-k*.39+t*.54+.35*sin(t*2.7)+v*.34*sin(t*PI),v*.3*sin(t*PI)+t*(k-.8)*.45],Math.abs(v)<.04?10:7+Math.floor(rand()*2+v+.5),.034,.1)
+}
+const stars=Array.from({length:210},()=>[rand(),rand(),rand()])
+let start=performance.now(),turn=0,drag=null,still=matchMedia('(prefers-reduced-motion: reduce)').matches
+canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)}
+canvas.onpointermove=e=>{if(drag!==null){turn+=(e.clientX-drag)*.008;drag=e.clientX}}
+canvas.onlostpointercapture=()=>drag=null
+function draw(now){
+ const time=still?9:(now-start)/1000,W=innerWidth,H=innerHeight,D=Math.min(2,devicePixelRatio)
+ if(canvas.width!==Math.round(W*D)||canvas.height!==Math.round(H*D)){canvas.width=Math.round(W*D);canvas.height=Math.round(H*D)}
+ ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H)
+ ctx.fillStyle='#ffbbd3'
+ for(const [x,y,l] of stars){ctx.globalAlpha=.22+l*.38;ctx.fillRect(x*W,((y-time*.003+1000)%1)*H,1.3*l+.4,1.3*l+.4)}
+ const b=ease((time-4.2)/4),tilt=.12+.28*b
+ const yaw=turn+(time-9)*tau/26,pitch=.06+.51*b
+ const cx=cos(yaw),sx=sin(yaw),cp=cos(pitch),sp=sin(pitch)
+ const scale=Math.min(W/4.55,H/5.75)*(1+.12*sin(b*PI)),cy=H*.49-scale*.28*b
+ const buckets=Array.from({length:80},()=>[])
+ for(let i=0;i<points.length;i++){
+  const p=points[i]
+  const f=1-ease((time-p.delay)/1.3)
+  let [x,y,z]=p.fn(b)
+  if(i<bloomCount){
+   const yy=y*cos(tilt)-z*sin(tilt)
+   z=y*sin(tilt)+z*cos(tilt);y=yy
+  }
+  // Rotate every point around the same stem axis, then apply the camera elevation.
+  const rx=x*cx+z*sx,rz=z*cx-x*sx
+  x=rx
+  z=y*sp+rz*cp
+  y=y*cp-rz*sp
+  const a=p.a+f*3+time*.35
+  x+=f*p.r*cos(a);y+=f*p.r*sin(a)*.72;z+=f*p.z
+  const depth=7/(7-z),px=W/2+x*depth*scale,py=cy-y*depth*scale,size=Math.max(6,p.size*scale)*depth*(1+f*2.8)
+  if(px< -size||px>W+size||py< -size||py>H+size)continue
+  buckets[Math.max(0,Math.min(79,40+Math.floor(z*13)))].push([p,px,py,size,f])
+ }
+ for(const bucket of buckets)for(const [p,x,y,s,f] of bucket){
+  ctx.globalAlpha=.94-f*.32
+  ctx.drawImage(atlas,p.glyph*32,p.color*32,32,32,x-s/2,y-s/2,s,s)
+ }
+ requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+</script>
+</html>
